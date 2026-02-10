@@ -15,7 +15,7 @@
 use kernel::scheduler;
 use kernel::sync::spinlock::SpinLock;
 use kernel_config::{CortexMKernelConfigInterface, KernelConfig, KernelConfigInterface};
-use pw_log::info;
+use pw_log::{info, warn};
 use time::Clock as _;
 
 use crate::regs::Regs;
@@ -96,8 +96,13 @@ pub fn systick_init() {
     let systick_regs = Regs::get().systick;
     let ticks_per_10ms = systick_regs.calib.read().tenms();
     info!("Ticks per 10ms: {}", ticks_per_10ms as u32);
-    if ticks_per_10ms > 0 {
-        pw_assert::eq!(
+    // CALIB register content is implementation-defined per ARM spec.
+    // TENMS may be 0, inexact (SKEW=1), or unreliable (NOREF=1) depending
+    // on the silicon vendor. Warn on mismatch but don't block boot.
+    if ticks_per_10ms > 0 && (ticks_per_10ms * 100) as u32 != KernelConfig::SYS_TICK_HZ as u32 {
+        warn!(
+            "SysTick CALIB mismatch: TENMS*100={} != SYS_TICK_HZ={}. \
+             CALIB is implementation-defined and may be unreliable.",
             (ticks_per_10ms * 100) as u32,
             KernelConfig::SYS_TICK_HZ as u32
         );
